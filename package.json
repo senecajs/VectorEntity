@@ -11,15 +11,14 @@
     "Richard Rodger (http://richardrodger.com)"
   ],
   "scripts": {
-    "test": "jest --coverage",
-    "test-some": "jest -t",
-    "test-watch": "jest --coverage --watchAll",
+    "test": "tsc -p test && node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --enable-source-maps --test --test-timeout=11111 --experimental-test-coverage --test-coverage-include=\"dist-test/src/**\" --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist-test/test/**/*.test.js\"",
+    "test-some": "tsc -p test && node --enable-source-maps --test --test-timeout=11111 --test-name-pattern=\"$TEST_PATTERN\" \"dist-test/test/**/*.test.js\"",
     "watch": "tsc -w -d",
     "build": "tsc -d",
     "doc": "seneca-doc -p @seneca/entity",
     "prettier": "prettier --write --no-semi --single-quote src/**/*.ts test/*.js",
     "reset": "npm run clean && npm i && npm run build && npm test",
-    "clean": "rm -rf node_modules dist package-lock.json yarn.lock",
+    "clean": "rm -rf node_modules dist package-lock.json yarn.lock dist-test",
     "repo-tag": "REPO_VERSION=`node -e \"console.log(require('./package').version)\"` && echo TAG: v$REPO_VERSION && git commit -a -m v$REPO_VERSION && git push && git tag v$REPO_VERSION && git push --tags;",
     "repo-publish": "npm run clean && npm i --registry=http://registry.npmjs.org && npm run repo-publish-quick",
     "repo-publish-quick": "npm run prettier && npm run build && npm run doc && npm test && npm run repo-tag && npm publish --access public --registry=https://registry.npmjs.org"
@@ -45,13 +44,9 @@
   "devDependencies": {
     "@seneca/doc": "^9.0.0",
     "@seneca/entity": "^29.0.0",
-    "@types/jest": "^29.5.12",
     "@types/node": "^24.10.1",
     "@types/pg": "^8.11.0",
     "dotenv": "^16.4.5",
-    "esbuild": "^0.20.1",
-    "esbuild-jest": "^0.5.0",
-    "jest": "^29.7.0",
     "prettier": "^3.2.5",
     "seneca": "^4.0.0",
     "typescript": "^5.3.3"

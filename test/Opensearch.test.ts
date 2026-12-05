@@ -3,7 +3,11 @@
 require('dotenv').config({ path: '.env.local' })
 
 
+import { describe, test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+
 import Seneca from 'seneca'
+import type {} from '@seneca/entity'
 
 import VectorStoreDoc from '../src/VectorStoreDoc'
 import VectorStore from '../src/VectorStore'
@@ -53,70 +57,69 @@ let createdIndex = false
 
 describe('OpensearchDriver (via VectorStore)', () => {
   test('plugin defined', () => {
-    expect(VectorStore).toBeDefined()
-    expect(VectorStoreDoc).toBeDefined()
+    assert.notEqual(VectorStore, undefined)
+    assert.notEqual(VectorStoreDoc, undefined)
   })
 
 
-  test('utils.resolveTable', () => {
+  test('utils.resolveTable', { timeout: 22222 }, () => {
     const utils = (VectorStore as any)['utils']
     const resolveTable = utils.resolveTable
     const seneca = makeSenecaBase()
     const ent0 = seneca.make('foo')
     const ent1 = seneca.make('foo/bar')
 
-    expect(resolveTable(ent0, { index: {} })).toEqual('foo')
-    expect(resolveTable(ent0, { index: { exact: 'qaz' } })).toEqual('qaz')
+    assert.equal(resolveTable(ent0, { index: {} }), 'foo')
+    assert.equal(resolveTable(ent0, { index: { exact: 'qaz' } }), 'qaz')
 
-    expect(resolveTable(ent1, { index: {} })).toEqual('foo_bar')
-    expect(resolveTable(ent1, { index: { prefix: 'p0', suffix: 's0' } })).toEqual('p0_foo_bar_s0')
-    expect(resolveTable(ent1, {
+    assert.equal(resolveTable(ent1, { index: {} }), 'foo_bar')
+    assert.equal(resolveTable(ent1, { index: { prefix: 'p0', suffix: 's0' } }), 'p0_foo_bar_s0')
+    assert.equal(resolveTable(ent1, {
       index: { map: { '-/foo/bar': 'FOOBAR' }, prefix: 'p0', suffix: 's0' }
-    }))
-      .toEqual('FOOBAR')
+    }), 'FOOBAR')
 
     // table alias produces the same result as index
-    expect(resolveTable(ent1, { table: { exact: 'qaz' } })).toEqual('qaz')
-    expect(resolveTable(ent1, { table: { prefix: 'p0', suffix: 's0' } })).toEqual('p0_foo_bar_s0')
-    expect(resolveTable(ent1, {
+    assert.equal(resolveTable(ent1, { table: { exact: 'qaz' } }), 'qaz')
+    assert.equal(resolveTable(ent1, { table: { prefix: 'p0', suffix: 's0' } }), 'p0_foo_bar_s0')
+    assert.equal(resolveTable(ent1, {
       table: { map: { '-/foo/bar': 'FOOBAR' } }
-    })).toEqual('FOOBAR')
-  }, 22222)
+    }), 'FOOBAR')
+  })
 
 
   describeOpensearch('against live AWS OpenSearch (or a local node)', () => {
-    beforeAll(async () => {
+    before(async () => {
       const client = await makeClient()
       const exists = await client.indices.exists({ index: testIndex })
       if (!exists.body) {
         await client.indices.create({ index: testIndex, body: index_test01 })
         createdIndex = true
       }
-    }, 22222)
+    }, { timeout: 22222 })
 
-    afterAll(async () => {
+    after(async () => {
       if (createdIndex && !OPENSEARCH_INDEX) {
         const client = await makeClient()
         await client.indices.delete({ index: testIndex })
       }
-    }, 22222)
+    }, { timeout: 22222 })
 
     test('load-plugin', async () => {
       const seneca = makeSeneca()
       await seneca.ready()
-      expect(seneca.export('VectorStore/native')).toBeDefined()
+      assert.notEqual(seneca.export('VectorStore/native'), undefined)
       await seneca.close()
     })
 
 
-    test('insert-remove', async () => {
+    test('insert-remove', { timeout: LIVE_TIMEOUT }, async () => {
       const seneca = await makeSeneca()
       await seneca.ready()
 
 
       // no query params means no results
       const list0 = await seneca.entity('foo/chunk').list$()
-      expect(0 === list0.length)
+      assert.equal(list0.length, 0)
 
       const list1 = await seneca.entity('foo/chunk').list$({ test: 'insert-remove' })
 
@@ -132,7 +135,7 @@ describe('OpensearchDriver (via VectorStore)', () => {
             directive$: { vector$: true },
           })
           .save$()
-        expect(ent0).toMatchObject({ test: 'insert-remove' })
+        assert.partialDeepStrictEqual(ent0, { test: 'insert-remove' })
         await new Promise((r) => setTimeout(r, OPENSEARCH_WAIT))
       }
       else {
@@ -144,13 +147,13 @@ describe('OpensearchDriver (via VectorStore)', () => {
       await new Promise((r) => setTimeout(r, OPENSEARCH_WAIT))
 
       const list2 = await seneca.entity('foo/chunk').list$({ test: 'insert-remove' })
-      expect(list2.filter((n: any) => n.id === ent0.id)).toEqual([])
+      assert.deepEqual(list2.filter((n: any) => n.id === ent0.id), [])
 
       await seneca.close()
-    }, LIVE_TIMEOUT)
+    })
 
 
-    test('vector-cat', async () => {
+    test('vector-cat', { timeout: LIVE_TIMEOUT }, async () => {
       const seneca = await makeSeneca()
       await seneca.ready()
 
@@ -188,17 +191,17 @@ describe('OpensearchDriver (via VectorStore)', () => {
         directive$: { vector$: { k: 2 } },
         vector: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
       })
-      expect(1 < list2.length).toEqual(true)
+      assert.equal(1 < list2.length, true)
 
       const list3 = await seneca.entity('foo/chunk').list$({
         directive$: { vector$: { k: 2 } },
         vector: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
         code: 'code0'
       })
-      expect(list3.length).toEqual(1)
+      assert.equal(list3.length, 1)
 
       await seneca.close()
-    }, LIVE_TIMEOUT)
+    })
   })
 
 })

@@ -228,6 +228,13 @@ documentation, examples, extra testing, or new features please get in touch.
 
 ## Test
 
+The tests run on the Node.js test runner (`node:test`) with
+`node:assert/strict`, on Node.js 24 or later (`.nvmrc` selects 24). They
+are TypeScript. `npm test` compiles them with `src/` into `dist-test/`
+with `tsc -p test`, runs every `*.test.js` under `dist-test/test/` and
+prints a coverage report of `src/`, also written to `coverage/lcov.info`. Run the tests whose names match a
+pattern with `TEST_PATTERN='mock driver' npm run test-some`.
+
 A local Postgres with pgvector is provided via Docker Compose for the
 pgvector driver tests:
 
