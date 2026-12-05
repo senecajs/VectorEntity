@@ -1,6 +1,10 @@
 /* Copyright © 2024 Seneca Project Contributors, MIT License. */
 
+import { describe, test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+
 import Seneca from 'seneca'
+import type {} from '@seneca/entity'
 
 import VectorStore from '../src/VectorStore'
 import { pgAvailable, pgUrl, setupTable, teardown } from './support/pgsetup'
@@ -43,16 +47,16 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
 
   let seneca: any
 
-  beforeAll(async () => {
+  before(async () => {
     await setupTable({ url, table, dim })
     seneca = makeSeneca(url, table)
     await seneca.ready()
-  }, 30000)
+  }, { timeout: 30000 })
 
-  afterAll(async () => {
+  after(async () => {
     if (seneca) await seneca.close()
     await teardown({ url, table })
-  }, 30000)
+  }, { timeout: 30000 })
 
 
   // ---- save ----
@@ -64,9 +68,9 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
       vector: apple,
     }).save$()
 
-    expect(saved.id).toBeDefined()
-    expect(typeof saved.id).toBe('string')
-    expect(saved.text).toEqual('apple')
+    assert.notEqual(saved.id, undefined)
+    assert.equal(typeof saved.id, 'string')
+    assert.equal(saved.text, 'apple')
   })
 
 
@@ -86,22 +90,23 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
     }).save$()
 
     const loaded = await seneca.entity(canon).load$('banana-1')
-    expect(loaded).not.toBeNull()
-    expect(loaded.id).toEqual('banana-1')
-    expect(loaded.text).toEqual('banana')
-    expect(loaded.cat).toEqual('fruit')
+    assert.notEqual(loaded, null)
+    assert.equal(loaded.id, 'banana-1')
+    assert.equal(loaded.text, 'banana')
+    assert.equal(loaded.cat, 'fruit')
     // the embedding is never returned by load$
-    expect(loaded.vector).toBeUndefined()
+    assert.equal(loaded.vector, undefined)
   })
 
 
   test('save$ rejects a vector whose dim does not match the canon declaration', async () => {
-    await expect(
+    await assert.rejects(
       seneca.entity(canon).make$().data$({
         text: 'bad',
         vector: [1, 2, 3], // dim 3, canon expects 4
-      }).save$()
-    ).rejects.toThrow(/dim mismatch/)
+      }).save$(),
+      { message: /dim mismatch/ },
+    )
   })
 
 
@@ -109,7 +114,7 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
 
   test('load$ of an unknown id returns null', async () => {
     const loaded = await seneca.entity(canon).load$('does-not-exist')
-    expect(loaded).toBeNull()
+    assert.equal(loaded, null)
   })
 
 
@@ -121,17 +126,17 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
       vector: apple,
     })
 
-    expect(hits.length).toBeGreaterThanOrEqual(3)
+    assert.ok(hits.length >= 3)
     // every hit carries a similarity score on custom$
     hits.forEach((h: any) => {
-      expect(typeof h.custom$.score).toBe('number')
+      assert.equal(typeof h.custom$.score, 'number')
     })
 
     // apple (identical) ranks ahead of car (orthogonal).
     const pos = (text: string) => hits.findIndex((h: any) => h.text === text)
-    expect(pos('apple')).toBeGreaterThanOrEqual(0)
-    expect(pos('apple')).toBeLessThan(pos('car'))
-    expect(pos('banana')).toBeLessThan(pos('car'))
+    assert.ok(pos('apple') >= 0)
+    assert.ok(pos('apple') < pos('car'))
+    assert.ok(pos('banana') < pos('car'))
   })
 
 
@@ -140,8 +145,8 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
       directive$: { vector$: { k: 1 } },
       vector: apple,
     })
-    expect(hits.length).toEqual(1)
-    expect(hits[0].text).toEqual('apple')
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].text, 'apple')
   })
 
 
@@ -151,8 +156,8 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
       directive$: { vector$: { k: 5 } },
       vector: apple,
     })
-    expect(hits.length).toEqual(2)
-    hits.forEach((h: any) => expect(h.cat).toEqual('fruit'))
+    assert.equal(hits.length, 2)
+    hits.forEach((h: any) => assert.equal(h.cat, 'fruit'))
   })
 
 
@@ -160,9 +165,9 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
 
   test('list$ with an equality filter and no vector returns matches without a score', async () => {
     const hits = await seneca.entity(canon).list$({ cat: 'vehicle' })
-    expect(hits.length).toEqual(1)
-    expect(hits[0].text).toEqual('car')
-    expect(hits[0].custom$?.score).toBeUndefined()
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].text, 'car')
+    assert.equal(hits[0].custom$?.score, undefined)
   })
 
 
@@ -174,9 +179,9 @@ describePg('VectorStore <-> pgvector (end-to-end via the entity API)', () => {
       text: 'temp',
       vector: [0.5, 0.5, 0.5, 0.5],
     }).save$()
-    expect(await seneca.entity(canon).load$('rm-1')).not.toBeNull()
+    assert.notEqual(await seneca.entity(canon).load$('rm-1'), null)
 
     await seneca.entity(canon).remove$('rm-1')
-    expect(await seneca.entity(canon).load$('rm-1')).toBeNull()
+    assert.equal(await seneca.entity(canon).load$('rm-1'), null)
   })
 })

@@ -1,5 +1,8 @@
 /* Copyright © 2024 Seneca Project Contributors, MIT License. */
 
+import { describe, test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+
 import { Client } from 'pg'
 
 import { PgvectorDriver } from '../../src/driver/PgvectorDriver'
@@ -24,7 +27,7 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
 
   let driver: PgvectorDriver
 
-  beforeAll(async () => {
+  before(async () => {
     await setupTable({ url, table, dim })
     driver = new PgvectorDriver({ pg: { url } })
     await driver.connect()
@@ -32,12 +35,12 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
     await driver.upsert(table, 'a', near, { code: 'a', category: 'x' })
     await driver.upsert(table, 'b', near2, { code: 'b', category: 'x' })
     await driver.upsert(table, 'c', far, { code: 'a', category: 'y' })
-  }, 30000)
+  }, { timeout: 30000 })
 
-  afterAll(async () => {
+  after(async () => {
     if (driver) await driver.close()
     await teardown({ url, table })
-  }, 30000)
+  }, { timeout: 30000 })
 
 
   // ---- upsert / get ----
@@ -45,21 +48,21 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
   test('upsert + get round-trips metadata (without the embedding)', async () => {
     await driver.upsert(table, 'rt', [0.5, 0.5, 0.5, 0.5], { code: 'z', n: 7 })
     const row = await driver.get(table, 'rt')
-    expect(row).not.toBeNull()
-    expect(row!.id).toEqual('rt')
-    expect(row!.metadata.code).toEqual('z')
-    expect(row!.metadata.n).toEqual(7)
+    assert.notEqual(row, null)
+    assert.equal(row!.id, 'rt')
+    assert.equal(row!.metadata.code, 'z')
+    assert.equal(row!.metadata.n, 7)
     // get never selects the embedding column
-    expect((row!.metadata as any).embedding).toBeUndefined()
+    assert.equal((row!.metadata as any).embedding, undefined)
   })
 
 
   test('upsert generates an id when none given', async () => {
     const res = await driver.upsert(table, undefined, [0.1, 0.1, 0.1, 0.1], { code: 'gen' })
-    expect(typeof res.id).toBe('string')
-    expect(res.id.length).toBeGreaterThan(0)
+    assert.equal(typeof res.id, 'string')
+    assert.ok(res.id.length > 0)
     const row = await driver.get(table, res.id)
-    expect(row!.metadata.code).toEqual('gen')
+    assert.equal(row!.metadata.code, 'gen')
   })
 
 
@@ -67,13 +70,13 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
     await driver.upsert(table, 'dup', [1, 0, 0, 0], { v: 1 })
     await driver.upsert(table, 'dup', [0, 1, 0, 0], { v: 2 })
     const row = await driver.get(table, 'dup')
-    expect(row!.metadata.v).toEqual(2)
+    assert.equal(row!.metadata.v, 2)
   })
 
 
   test('get of an unknown id returns null', async () => {
     const row = await driver.get(table, 'nope')
-    expect(row).toBeNull()
+    assert.equal(row, null)
   })
 
 
@@ -87,12 +90,13 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
         ['enc'],
       )
       const embText: string = res.rows[0].emb_text
-      expect(embText).toMatch(/^\[/)
-      expect(embText).toMatch(/\]$/)
+      assert.match(embText, /^\[/)
+      assert.match(embText, /\]$/)
       const parsed = JSON.parse(embText) as number[]
-      expect(parsed.length).toEqual(4)
-      expect(parsed[0]).toBeCloseTo(0.11, 4)
-      expect(parsed[3]).toBeCloseTo(0.44, 4)
+      assert.equal(parsed.length, 4)
+      // jest toBeCloseTo(x, 4): |actual - x| < 10 ** -4 / 2
+      assert.ok(Math.abs(parsed[0] - 0.11) < 10 ** -4 / 2)
+      assert.ok(Math.abs(parsed[3] - 0.44) < 10 ** -4 / 2)
     } finally {
       await client.end()
     }
@@ -105,48 +109,48 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
     // Full scan (k large enough to include every seeded row, regardless of how many
     // other tests have inserted into the shared table).
     const rows = await driver.query(table, { vector: near, k: 100 })
-    expect(rows.length).toBeGreaterThanOrEqual(3)
+    assert.ok(rows.length >= 3)
 
     rows.forEach((r) => {
-      expect(typeof r.score).toBe('number')
-      expect(r.score!).toBeGreaterThanOrEqual(-0.0001)
-      expect(r.score!).toBeLessThanOrEqual(1.0001)
+      assert.equal(typeof r.score, 'number')
+      assert.ok(r.score! >= -0.0001)
+      assert.ok(r.score! <= 1.0001)
     })
 
     // Scores are descending (best match first). HNSW is an approximate index and
     // float rounding can reorder near-ties by a hair, so allow a small epsilon.
     const EPS = 1e-6
     for (let i = 1; i < rows.length; i++) {
-      expect(rows[i - 1].score!).toBeGreaterThanOrEqual(rows[i].score! - EPS)
+      assert.ok(rows[i - 1].score! >= rows[i].score! - EPS)
     }
 
     // 'a' (identical to the query) and 'b' (near) rank ahead of 'c' (orthogonal).
     const pos = (id: string) => rows.findIndex((r) => r.id === id)
-    expect(pos('a')).toBeGreaterThanOrEqual(0)
-    expect(pos('a')).toBeLessThan(pos('c'))
-    expect(pos('b')).toBeLessThan(pos('c'))
+    assert.ok(pos('a') >= 0)
+    assert.ok(pos('a') < pos('c'))
+    assert.ok(pos('b') < pos('c'))
   })
 
 
   test('KNN with identical vector yields top score ~1.0', async () => {
     const rows = await driver.query(table, { vector: near, k: 1 })
-    expect(rows.length).toEqual(1)
-    expect(rows[0].id).toEqual('a')
-    expect(rows[0].score!).toBeGreaterThan(0.99)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].id, 'a')
+    assert.ok(rows[0].score! > 0.99)
   })
 
 
   test('KNN respects k as the limit', async () => {
     const rows = await driver.query(table, { vector: near, k: 2 })
-    expect(rows.length).toEqual(2)
+    assert.equal(rows.length, 2)
   })
 
 
   test('KNN + equality filter returns only the matching subset, ordered', async () => {
     const rows = await driver.query(table, { vector: near, k: 5, filters: { category: 'x' } })
-    expect(rows.length).toEqual(2)
-    rows.forEach((r) => expect(['a', 'b']).toContain(r.id))
-    expect(rows[0].score!).toBeGreaterThanOrEqual(rows[1].score!)
+    assert.equal(rows.length, 2)
+    rows.forEach((r) => assert.ok(['a', 'b'].includes(r.id)))
+    assert.ok(rows[0].score! >= rows[1].score!)
   })
 
 
@@ -154,21 +158,21 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
 
   test('filter-only query returns matches without a score', async () => {
     const rows = await driver.query(table, { filters: { category: 'y' } })
-    expect(rows.length).toEqual(1)
-    expect(rows[0].id).toEqual('c')
-    expect(rows[0].score).toBeUndefined()
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].id, 'c')
+    assert.equal(rows[0].score, undefined)
   })
 
 
   test('filter-only query honours the limit', async () => {
     const rows = await driver.query(table, { filters: { category: 'x' }, limit: 1 })
-    expect(rows.length).toEqual(1)
+    assert.equal(rows.length, 1)
   })
 
 
   test('query with neither vector nor filters returns []', async () => {
     const rows = await driver.query(table, {})
-    expect(rows).toEqual([])
+    assert.deepEqual(rows, [])
   })
 
 
@@ -176,64 +180,69 @@ describePg('PgvectorDriver (direct, against pgvector)', () => {
 
   test('remove deletes a row by id', async () => {
     await driver.upsert(table, 'del-me', [0.2, 0.2, 0.2, 0.2], { code: 'del' })
-    expect(await driver.get(table, 'del-me')).not.toBeNull()
+    assert.notEqual(await driver.get(table, 'del-me'), null)
 
     await driver.remove(table, 'del-me')
-    expect(await driver.get(table, 'del-me')).toBeNull()
+    assert.equal(await driver.get(table, 'del-me'), null)
   })
 
 
   test('remove of an unknown id is a no-op (no throw)', async () => {
-    await expect(driver.remove(table, 'never-existed')).resolves.toBeUndefined()
+    assert.equal(await driver.remove(table, 'never-existed'), undefined)
   })
 
 
   test('removeQuery deletes the matching subset by filter', async () => {
     await driver.upsert(table, 'z1', [0.3, 0.3, 0.3, 0.3], { category: 'zdel' })
     await driver.upsert(table, 'z2', [0.4, 0.4, 0.4, 0.4], { category: 'zdel' })
-    expect((await driver.query(table, { filters: { category: 'zdel' } })).length).toEqual(2)
+    assert.equal((await driver.query(table, { filters: { category: 'zdel' } })).length, 2)
 
     await driver.removeQuery(table, { filters: { category: 'zdel' } })
 
-    expect((await driver.query(table, { filters: { category: 'zdel' } })).length).toEqual(0)
+    assert.equal((await driver.query(table, { filters: { category: 'zdel' } })).length, 0)
     // unrelated rows survive
-    expect(await driver.get(table, 'a')).not.toBeNull()
+    assert.notEqual(await driver.get(table, 'a'), null)
   })
 
 
   // ---- guards / validation ----
 
   test('upsert rejects a missing vector', async () => {
-    await expect(
+    await assert.rejects(
       driver.upsert(table, 'x', undefined as any, {}),
-    ).rejects.toThrow(/vector is required/)
+      { message: /vector is required/ },
+    )
   })
 
 
   test('upsert rejects a non-finite vector', async () => {
-    await expect(
+    await assert.rejects(
       driver.upsert(table, 'x', [1, 2, NaN, 4], {}),
-    ).rejects.toThrow(/finite number/)
+      { message: /finite number/ },
+    )
   })
 
 
   test('query rejects an oversized k', async () => {
-    await expect(
+    await assert.rejects(
       driver.query(table, { vector: near, k: 5000 }),
-    ).rejects.toThrow(/exceeds max/)
+      { message: /exceeds max/ },
+    )
   })
 
 
   test('a malicious table name is rejected (identifier guard)', async () => {
-    await expect(
+    await assert.rejects(
       driver.get('test; DROP TABLE users; --', 'id'),
-    ).rejects.toThrow(/invalid table/)
+      { message: /invalid table/ },
+    )
   })
 
 
   test('a malicious filter key is rejected (identifier guard)', async () => {
-    await expect(
+    await assert.rejects(
       driver.query(table, { filters: { "x'; DROP TABLE y; --": 'v' } }),
-    ).rejects.toThrow(/invalid filter key/)
+      { message: /invalid filter key/ },
+    )
   })
 })
