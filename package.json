@@ -11,7 +11,7 @@
     "Richard Rodger (http://richardrodger.com)"
   ],
   "scripts": {
-    "test": "tsc -p test && node --enable-source-maps --test --test-timeout=11111 --experimental-test-coverage --test-coverage-include=\"dist-test/src/**\" --test-coverage-include=\"src/**\" \"dist-test/test/**/*.test.js\"",
+    "test": "tsc -p test && node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --enable-source-maps --test --test-timeout=11111 --experimental-test-coverage --test-coverage-include=\"dist-test/src/**\" --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"dist-test/test/**/*.test.js\"",
     "test-some": "tsc -p test && node --enable-source-maps --test --test-timeout=11111 --test-name-pattern=\"$TEST_PATTERN\" \"dist-test/test/**/*.test.js\"",
     "watch": "tsc -w -d",
     "build": "tsc -d",
