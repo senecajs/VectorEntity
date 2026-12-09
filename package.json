@@ -15,12 +15,12 @@
     "test-some": "tsc -p test && node --enable-source-maps --test --test-timeout=11111 --test-name-pattern=\"$TEST_PATTERN\" \"dist-test/test/**/*.test.js\"",
     "watch": "tsc -w -d",
     "build": "tsc -d",
-    "doc": "seneca-doc -p @seneca/entity",
+    "doc": "seneca-doc -p @seneca/entity --seneca.options.plugin.VectorStore.driver=opensearch",
     "prettier": "prettier --write --no-semi --single-quote src/**/*.ts test/*.js",
     "reset": "npm run clean && npm i && npm run build && npm test",
     "clean": "rm -rf node_modules dist package-lock.json yarn.lock dist-test",
-    "repo-tag": "REPO_VERSION=`node -e \"console.log(require('./package').version)\"` && echo TAG: v$REPO_VERSION && git commit -a -m v$REPO_VERSION && git push && git tag v$REPO_VERSION && git push --tags;",
-    "repo-publish": "npm run clean && npm i --registry=http://registry.npmjs.org && npm run repo-publish-quick",
+    "repo-tag": "REPO_VERSION=`node -e \"console.log(require('./package').version)\"` && echo TAG: v$REPO_VERSION && git commit -a --allow-empty -m v$REPO_VERSION && git push && git tag v$REPO_VERSION && git push --tags;",
+    "repo-publish": "npm run clean && npm i --registry=https://registry.npmjs.org && npm run repo-publish-quick",
     "repo-publish-quick": "npm run prettier && npm run build && npm run doc && npm test && npm run repo-tag && npm publish --access public --registry=https://registry.npmjs.org"
   },
   "repository": {

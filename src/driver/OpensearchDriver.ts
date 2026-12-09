@@ -71,10 +71,7 @@ export class OpensearchDriver implements Driver {
     }
   }
 
-  async query(
-    table: string,
-    opts: DriverQueryOpts,
-  ): Promise<DriverQueryRow[]> {
+  async query(table: string, opts: DriverQueryOpts): Promise<DriverQueryRow[]> {
     const queryClause = this.buildQueryClause(opts)
     if (queryClause === null) return []
 
