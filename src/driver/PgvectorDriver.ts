@@ -13,7 +13,6 @@ import {
   DriverUpsertResult,
 } from './Driver'
 
-
 // pg cannot parametrise identifiers (table names, jsonb keys) — they are interpolated
 // into the SQL directly, so they must match a strict identifier regex first. SQL
 // injection lives here if this slips.
@@ -27,11 +26,9 @@ function assertIdentifier(label: string, value: string): void {
   }
 }
 
-
 // Upper bound on KNN k — guards against accidental huge scans.
 const MAX_K = 1000
 const DEFAULT_LIMIT = 11
-
 
 // Coerce a caller-supplied limit (e.g. Seneca's size$) to a sane positive integer.
 function normaliseLimit(limit: number | undefined): number {
@@ -40,7 +37,6 @@ function normaliseLimit(limit: number | undefined): number {
   if (!Number.isFinite(n) || n <= 0) return DEFAULT_LIMIT
   return Math.min(n, MAX_K)
 }
-
 
 function assertVector(vector: unknown): asserts vector is number[] {
   if (!Array.isArray(vector)) {
@@ -57,7 +53,6 @@ function assertVector(vector: unknown): asserts vector is number[] {
     }
   }
 }
-
 
 // Build an AND-combined equality WHERE clause over jsonb metadata fields. Equality is
 // text-typed (metadata->>'key' = $N) — a documented v0 limitation: numeric filters on
@@ -82,14 +77,12 @@ function buildWhere(
   return { sql: ' WHERE ' + clauses.join(' AND '), params }
 }
 
-
 export type PgvectorDriverOptions = {
   pg: {
     url: string
     pool?: PoolConfig
   }
 }
-
 
 export class PgvectorDriver implements Driver {
   private opts: PgvectorDriverOptions
@@ -163,10 +156,7 @@ export class PgvectorDriver implements Driver {
     return { id: res.rows[0].id, metadata: res.rows[0].metadata }
   }
 
-  async query(
-    table: string,
-    opts: DriverQueryOpts,
-  ): Promise<DriverQueryRow[]> {
+  async query(table: string, opts: DriverQueryOpts): Promise<DriverQueryRow[]> {
     assertIdentifier('table', table)
 
     // (a) KNN similarity (optionally combined with equality filters).
@@ -218,10 +208,7 @@ export class PgvectorDriver implements Driver {
 
   async remove(table: string, id: string): Promise<void> {
     assertIdentifier('table', table)
-    await this.requirePool().query(
-      `DELETE FROM ${table} WHERE id = $1`,
-      [id],
-    )
+    await this.requirePool().query(`DELETE FROM ${table} WHERE id = $1`, [id])
   }
 
   // Delete by equality filters (the all$ path). With no filters this deletes every
@@ -229,7 +216,10 @@ export class PgvectorDriver implements Driver {
   async removeQuery(table: string, opts: DriverQueryOpts): Promise<void> {
     assertIdentifier('table', table)
     const where = buildWhere(opts.filters, 1)
-    await this.requirePool().query(`DELETE FROM ${table}` + where.sql, where.params)
+    await this.requirePool().query(
+      `DELETE FROM ${table}` + where.sql,
+      where.params,
+    )
   }
 
   // Backwards-compat accessor for the plugin's exportmap.native.
